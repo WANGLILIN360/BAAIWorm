@@ -1,0 +1,52 @@
+cmake_minimum_required(VERSION 3.15)
+project(baaiworm_core)
+
+set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
+# Find packages via vcpkg
+find_package(Eigen3 REQUIRED)
+find_package(PythonLibs REQUIRED)
+find_package(Boost COMPONENTS filesystem python3 numpy3 REQUIRED)
+
+# FEM library
+file(GLOB fem_srcs "Metaworm/sim/fem/*.h" "Metaworm/sim/fem/*.cpp"
+     "Metaworm/sim/fem/Constraint/*.h" "Metaworm/sim/fem/Constraint/*.cpp"
+     "Metaworm/sim/fem/Mesh/*.h" "Metaworm/sim/fem/Mesh/*.cpp")
+add_library(fem ${fem_srcs})
+target_include_directories(fem PUBLIC 
+    ${EIGEN3_INCLUDE_DIR}
+    ${PROJECT_SOURCE_DIR}/Metaworm/sim/fem)
+
+# Sim library
+file(GLOB sim_srcs "Metaworm/sim/*.h" "Metaworm/sim/*.cpp")
+file(GLOB sim_util_srcs "Metaworm/sim/util/*.h" "Metaworm/sim/util/*.cpp" "Metaworm/sim/util/json/*.h" "Metaworm/sim/util/json/*.cpp")
+add_library(sim ${sim_srcs} ${sim_util_srcs})
+target_include_directories(sim PUBLIC
+    ${EIGEN3_INCLUDE_DIR}
+    ${PYTHON_INCLUDE_DIR}
+    ${Boost_INCLUDE_DIRS}
+    ${PROJECT_SOURCE_DIR}/Metaworm/sim
+    ${PROJECT_SOURCE_DIR}/Metaworm/sim/fem)
+target_link_libraries(sim ${Boost_LIBRARIES} ${PYTHON_LIBRARIES} fem)
+
+# Interact module (Python extension)
+file(GLOB interact_srcs "Metaworm/interact/*.h" "Metaworm/interact/*.cpp" "Metaworm/interact/*.hpp")
+add_library(interact SHARED ${interact_srcs})
+target_include_directories(interact PUBLIC
+    ${PYTHON_INCLUDE_DIR}
+    ${Boost_INCLUDE_DIRS}
+    ${EIGEN3_INCLUDE_DIR}
+    ${PROJECT_SOURCE_DIR}/Metaworm/sim
+    ${PROJECT_SOURCE_DIR}/Metaworm/sim/fem
+    ${PROJECT_SOURCE_DIR}/Metaworm/interact
+    ${PROJECT_SOURCE_DIR}/neuronXcore)
+target_link_libraries(interact ${Boost_LIBRARIES} ${PYTHON_LIBRARIES} sim fem)
+set_target_properties(interact PROPERTIES PREFIX "")
+if(WIN32)
+    set_target_properties(interact PROPERTIES SUFFIX ".pyd")
+endif()
+
+# Copy data files
+file(COPY ${PROJECT_SOURCE_DIR}/Metaworm/args DESTINATION ${CMAKE_BINARY_DIR})
+file(COPY ${PROJECT_SOURCE_DIR}/Metaworm/data DESTINATION ${CMAKE_BINARY_DIR})
